@@ -408,7 +408,9 @@ child.on('exit', (code) => process.exit(code || 0));
 				if dirExists(filepath.Join(dir, "server")) {
 					wrapper := filepath.Join(workDir, "server.mjs")
 					content := `import { createServer } from 'http';
-import handler from './dist/server/index.mjs';
+
+process.env.ASTRO_NODE_AUTOSTART = "disabled";
+const { handler } = await import("./dist/server/entry.mjs");
 
 const server = createServer(handler);
 const port = Number(process.env.PORT) || 4321;
