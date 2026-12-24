@@ -203,6 +203,21 @@ func NewRouter(cfg *config.Config, db *database.Database, worker *builder.Worker
 	siteHandler := SiteHandler(cfg, projectStore, pm)
 	r.NoRoute(func(c *gin.Context) {
 		p := c.Request.URL.Path
+		host := strings.ToLower(c.Request.Host)
+		if i := strings.LastIndex(host, ":"); i > -1 {
+			host = host[:i]
+		}
+		domain := strings.ToLower(strings.TrimSpace(cfg.Cloudflare.Domain))
+		// Project subdomain: biarkan siteHandler keputusan statis vs proxy SSR.
+		// Termasuk /api/* dan /auth/* yang milik server SSR project itu sendiri.
+		if domain != "" && strings.HasSuffix(host, "."+domain) {
+			subdomain := strings.TrimSuffix(host, "."+domain)
+			if subdomainLabel.MatchString(subdomain) {
+				siteHandler(c)
+				return
+			}
+		}
+		// Path platform API/auth di host non-project → 404
 		if strings.HasPrefix(p, "/api/") || strings.HasPrefix(p, "/auth/") {
 			c.JSON(404, gin.H{"error": "endpoint not found"})
 			return
