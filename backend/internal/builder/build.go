@@ -287,7 +287,8 @@ func prepareStandaloneAssets(workDir, outputDir string) (int, error) {
 // Next.js mode biasa (next start) memakai wrapper server.js + .next/server;
 // standalone membawa node_modules-nya sendiri di dalam folder output.
 func needsRuntimeNodeModules(outputDir string) bool {
-	if !fileExists(filepath.Join(outputDir, "server.js")) {
+	if !fileExists(filepath.Join(outputDir, "server.js")) &&
+		!fileExists(filepath.Join(outputDir, "server.mjs")) {
 		return false
 	}
 	return dirExists(filepath.Join(outputDir, ".next", "server")) ||
@@ -398,6 +399,29 @@ child.on('exit', (code) => process.exit(code || 0));
 						return "", err
 					}
 					// node_modules ikut dipublikasikan (lihat needsRuntimeNodeModules).
+					return workDir, nil
+				}
+			}
+			if name == "dist" {
+				// Astro dengan @astrojs/node: dist/ ada tapi tanpa index.html di root
+				// (output server, bukan static). Buat wrapper server.mjs untuk SSR.
+				if dirExists(filepath.Join(dir, "server")) {
+					wrapper := filepath.Join(workDir, "server.mjs")
+					content := `import { createServer } from 'http';
+import handler from './dist/server/index.mjs';
+
+const server = createServer(handler);
+const port = Number(process.env.PORT) || 4321;
+server.listen(port, '127.0.0.1', () => {
+  console.log('Astro server listening on http://127.0.0.1:' + port);
+});
+`
+					if err := os.WriteFile(wrapper, []byte(content), 0o644); err != nil {
+						return "", err
+					}
+					if err := os.WriteFile(filepath.Join(workDir, nextSSRMarker), []byte("astro-node\n"), 0o644); err != nil {
+						return "", err
+					}
 					return workDir, nil
 				}
 			}
